@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg-electric" cx="50%" cy="28%" r="74%">
+      <stop offset="0%" stop-color="#C3FF00"/>
+      <stop offset="52%" stop-color="#99C600"/>
+      <stop offset="100%" stop-color="#7DA300"/>
+    </radialGradient>
+    <linearGradient id="side-lime" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F9FFE6"/>
+      <stop offset="100%" stop-color="#E4FF8A"/>
+    </linearGradient>
+    <linearGradient id="hero-deep" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#374700"/>
+      <stop offset="100%" stop-color="#141A00"/>
+    </linearGradient>
+    <linearGradient id="neon-letter" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C3FF00"/>
+      <stop offset="100%" stop-color="#44FF00"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fundo Lima Elétrico Intenso -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-electric)"/>
+  <rect x="12" y="12" width="488" height="488" rx="102" fill="none" stroke="#D9FF5C" stroke-width="4" opacity="0.8"/>
+
+  <!-- Peça traseira esquerda (A) -->
+  <g transform="translate(154 202) rotate(-11)">
+    <rect x="-78" y="-78" width="156" height="156" rx="30" fill="#374700" opacity="0.42" transform="translate(0 12)"/>
+    <rect x="-78" y="-78" width="156" height="156" rx="30" fill="url(#side-lime)" stroke="#7DA300" stroke-width="5"/>
+    <path d="M-24 34 L0 -36 L24 34 M-15 11 L15 11" fill="none" stroke="#141A00" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Peça traseira direita (Ç) -->
+  <g transform="translate(358 202) rotate(11)">
+    <rect x="-78" y="-78" width="156" height="156" rx="30" fill="#374700" opacity="0.42" transform="translate(0 12)"/>
+    <rect x="-78" y="-78" width="156" height="156" rx="30" fill="url(#side-lime)" stroke="#7DA300" stroke-width="5"/>
+    <path d="M22 -22 C14 -32 -4 -34 -16 -24 C-28 -14 -28 14 -16 24 C-4 34 14 32 22 22" fill="none" stroke="#141A00" stroke-width="14" stroke-linecap="round"/>
+    <path d="M0 30 L0 44 C0 50 -8 52 -13 49" fill="none" stroke="#FFBB00" stroke-width="12" stroke-linecap="round"/>
+  </g>
+
+  <!-- Peça central principal (T) -->
+  <g transform="translate(256 300)">
+    <rect x="-98" y="-98" width="196" height="196" rx="38" fill="#141A00" opacity="0.55" transform="translate(0 16)"/>
+    <rect x="-98" y="-98" width="196" height="196" rx="38" fill="url(#hero-deep)" stroke="#C3FF00" stroke-width="6"/>
+    <path d="M-46 -38 L46 -38 M0 -38 L0 48" fill="none" stroke="url(#neon-letter)" stroke-width="26" stroke-linecap="round"/>
+  </g>
+
+  <!-- Estrela bônus dourada #FFBB00 -->
+  <path d="M398 88 L409 115 L436 126 L409 137 L398 164 L387 137 L360 126 L387 115 Z" fill="#141A00"/>
+  <path d="M398 96 L406 118 L428 126 L406 134 L398 156 L390 134 L368 126 L390 118 Z" fill="#FFBB00"/>
+</svg>

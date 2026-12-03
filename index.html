@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="electric">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#374700">
+  <meta name="description" content="Trocaletra: jogo de anagramas em português para formar palavras, descobrir bônus e jogar 100% offline.">
+  <script>
+    try {
+      var raw = localStorage.getItem('trocaletra_v1_settings');
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        var themes = { electric: '#374700', 'olive-dark': '#141A00' };
+        var theme = parsed && parsed.theme === 'mint-light' ? 'electric' : (parsed && parsed.theme);
+        if (theme && themes[theme]) {
+          document.documentElement.dataset.theme = theme;
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.content = themes[theme];
+        }
+      }
+    } catch (e) {}
+  </script>
+  <title>Trocaletra</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script defer src="./js/levels-data.js"></script>
+  <script defer src="./js/engine.js"></script>
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Barra superior compacta (HUD) -->
+    <header class="top-hud">
+      <div class="hud-top-row">
+        <div class="hud-brand-group">
+          <span id="hud-match-label" class="match-pill">Partida atual</span>
+          <button
+            type="button"
+            id="btn-challenge-badge"
+            class="challenge-pill"
+            aria-label="Ver regra do desafio atual"
+            hidden
+          >
+            <span id="challenge-badge-text">Desafio</span>
+          </button>
+        </div>
+
+        <div class="hud-actions" role="group" aria-label="Controles da partida e ajustes">
+          <button
+            type="button"
+            id="btn-next-match"
+            class="next-match-btn"
+            aria-label="Avançar para a próxima partida"
+            disabled
+            hidden
+          >
+            Próxima →
+          </button>
+
+          <button
+            type="button"
+            id="btn-install"
+            class="hud-icon-btn hud-install-btn"
+            aria-label="Instalar aplicativo"
+            title="Instalar"
+            hidden
+          >
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-pause"
+            class="hud-icon-btn"
+            aria-label="Pausar partida"
+            title="Pausar"
+          >
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M9 6v12M15 6v12"/>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-settings"
+            class="hud-icon-btn"
+            aria-label="Abrir ajustes e regras"
+            title="Ajustes"
+          >
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-stats-row" role="group" aria-label="Indicadores da partida">
+        <div class="hud-stat">
+          <span class="hud-stat-label">Tempo</span>
+          <strong id="stat-timer" class="hud-stat-value timer-value">05:00</strong>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-stat-label">Palavras</span>
+          <strong id="stat-words" class="hud-stat-value">0/0</strong>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-stat-label">Pontos</span>
+          <strong id="stat-score" class="hud-stat-value">0</strong>
+        </div>
+        <button
+          type="button"
+          id="btn-bonus"
+          class="bonus-pill"
+          aria-label="Abrir palavras bônus e léxico pessoal"
+        >
+          <span class="bonus-star" aria-hidden="true">✦</span>
+          <span id="stat-bonus">0/0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Quadro rolável de palavras -->
+    <main class="grid-stage">
+      <div id="word-grid-scroller" class="word-grid-scroller">
+        <div id="word-grid" class="word-grid" role="region" aria-label="Quadro de palavras da partida"></div>
+      </div>
+
+      <div id="paused-veil" class="paused-veil" aria-hidden="true" hidden>
+        <p class="paused-veil-text">Partida pausada</p>
+      </div>
+
+      <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <!-- Área ergonômica de entrada e bandeja -->
+    <section class="tray-dock" aria-label="Bandeja de letras">
+      <div class="composer-row">
+        <button
+          type="button"
+          id="btn-clear"
+          class="composer-side-btn"
+          aria-label="Limpar palavra"
+          title="Limpar"
+          disabled
+        >
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+
+        <div id="composer-display" class="composer-display" aria-live="polite" aria-label="Palavra em formação">
+          <span id="composer-placeholder" class="composer-placeholder">Toque nas letras para formar</span>
+          <div id="composer-letters" class="composer-letters"></div>
+        </div>
+
+        <button
+          type="button"
+          id="btn-backspace"
+          class="composer-side-btn"
+          aria-label="Apagar última letra"
+          title="Apagar"
+          disabled
+        >
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/>
+            <path d="m18 9-6 6M12 9l6 6"/>
+          </svg>
+        </button>
+      </div>
+
+      <div id="letter-tray" class="letter-tray" role="group" aria-label="Letras disponíveis"></div>
+
+      <div class="tray-actions">
+        <button type="button" id="btn-shuffle" class="action-btn action-secondary">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+          </svg>
+          <span>Embaralhar</span>
+        </button>
+
+        <button type="button" id="btn-hint" class="action-btn action-secondary">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.74V16a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1.26A7 7 0 0 0 12 2z"/>
+          </svg>
+          <span>Dica</span>
+          <span id="hint-count-badge" class="hint-badge">3</span>
+        </button>
+
+        <button type="button" id="btn-submit" class="action-btn action-primary" disabled>
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+          <span>Enviar</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal: Introdução do Desafio -->
+  <dialog id="dialog-challenge" class="app-dialog" closedby="any" aria-labelledby="dialog-challenge-title">
+    <div class="dialog-header">
+      <div class="dialog-title-wrap">
+        <span class="dialog-tag dialog-tag-challenge">Rodada Especial</span>
+        <h2 id="dialog-challenge-title" class="dialog-title">Desafio</h2>
+      </div>
+      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar aviso de desafio">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div id="challenge-intro-highlight" class="challenge-intro-box" hidden></div>
+      <p id="dialog-challenge-desc" class="dialog-text"></p>
+      <p class="dialog-subtext">O cronômetro só começa quando você iniciar a partida.</p>
+      <div class="dialog-actions">
+        <button type="button" id="btn-start-challenge" class="btn-modal-primary" autofocus>Começar desafio</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Palavras Bônus e Léxico Pessoal -->
+  <dialog id="dialog-bonus" class="app-dialog" closedby="any" aria-labelledby="dialog-bonus-title">
+    <div class="dialog-header">
+      <div class="dialog-title-wrap">
+        <span class="dialog-tag dialog-tag-bonus">✦ Bônus</span>
+        <h2 id="dialog-bonus-title" class="dialog-title">Palavras Bônus</h2>
+      </div>
+      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar palavras bônus" autofocus>
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <div class="bonus-summary-card">
+        <div class="bonus-summary-metric">
+          <span class="bonus-summary-label">Nesta partida</span>
+          <strong id="bonus-modal-match-count" class="bonus-summary-value">0 / 0</strong>
+        </div>
+        <div class="bonus-summary-metric">
+          <span class="bonus-summary-label">Próxima dica grátis</span>
+          <strong id="bonus-modal-hint-progress" class="bonus-summary-value">0 / 2</strong>
+        </div>
+      </div>
+      <p class="dialog-subtext">Palavras raras ou literárias válidas também contam como bônus e rendem +1 dica a cada 2 descobertas.</p>
+
+      <section class="modal-section" aria-labelledby="bonus-current-heading">
+        <h3 id="bonus-current-heading" class="modal-section-title">Descobertas nesta partida</h3>
+        <div id="bonus-current-list" class="word-chip-list"></div>
+      </section>
+
+      <section class="modal-section" aria-labelledby="bonus-lexicon-heading">
+        <div class="section-header-inline">
+          <h3 id="bonus-lexicon-heading" class="modal-section-title">Léxico Pessoal</h3>
+          <span id="bonus-lexicon-total" class="section-count-pill">0 palavras</span>
+        </div>
+        <div id="bonus-lexicon-list" class="word-chip-list word-chip-list-scroll"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- Modal: Pausa -->
+  <dialog id="dialog-pause" class="app-dialog" closedby="any" aria-labelledby="dialog-pause-title">
+    <div class="dialog-header">
+      <h2 id="dialog-pause-title" class="dialog-title">Jogo Pausado</h2>
+      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Retomar partida">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p class="dialog-text">O quadro foi ocultado e o cronômetro está parado.</p>
+      <div class="pause-stats-grid">
+        <div class="stat-box">
+          <span class="stat-box-label">Descobertas</span>
+          <strong id="pause-stat-words" class="stat-box-value">0/0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-box-label">Tempo restante</span>
+          <strong id="pause-stat-time" class="stat-box-value">05:00</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-box-label">Pontos</span>
+          <strong id="pause-stat-score" class="stat-box-value">0</strong>
+        </div>
+      </div>
+      <div class="dialog-actions-stack">
+        <button type="button" id="btn-resume" class="btn-modal-primary" autofocus>Continuar partida</button>
+        <button type="button" id="btn-pause-restart" class="btn-modal-secondary">Reiniciar partida atual</button>
+        <button type="button" id="btn-pause-skip" class="btn-modal-secondary">Nível difícil? Tente outro</button>
+        <button type="button" id="btn-pause-settings" class="btn-modal-ghost">Ajustes e regras</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Fim de Partida (Vitória ou Tempo Esgotado) -->
+  <dialog id="dialog-summary" class="app-dialog" closedby="any" aria-labelledby="dialog-summary-title">
+    <div class="dialog-header">
+      <div class="dialog-title-wrap">
+        <span id="summary-tag" class="dialog-tag">Fim da Partida</span>
+        <h2 id="dialog-summary-title" class="dialog-title">Resumo da Partida</h2>
+      </div>
+      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar resumo da partida">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="summary-subtitle" class="dialog-text"></p>
+
+      <div class="pause-stats-grid">
+        <div class="stat-box">
+          <span class="stat-box-label">Quadro</span>
+          <strong id="summary-stat-words" class="stat-box-value">0/0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-box-label">Bônus</span>
+          <strong id="summary-stat-bonus" class="stat-box-value">0/0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-box-label">Pontuação</span>
+          <strong id="summary-stat-score" class="stat-box-value">0</strong>
+        </div>
+      </div>
+
+      <section id="summary-missed-section" class="modal-section" aria-labelledby="summary-missed-heading" hidden>
+        <h3 id="summary-missed-heading" class="modal-section-title">Palavras que faltaram no quadro</h3>
+        <div id="summary-missed-list" class="word-chip-list word-chip-list-scroll"></div>
+      </section>
+
+      <section class="modal-section" aria-labelledby="summary-bonus-heading">
+        <div class="section-header-inline">
+          <h3 id="summary-bonus-heading" class="modal-section-title">Palavras bônus</h3>
+          <span id="summary-bonus-remaining" class="section-count-pill"></span>
+        </div>
+        <div id="summary-bonus-list" class="word-chip-list word-chip-list-scroll"></div>
+      </section>
+
+      <div class="dialog-actions-stack">
+        <button type="button" id="btn-summary-next" class="btn-modal-primary" autofocus>Próxima partida</button>
+        <button type="button" id="btn-summary-replay" class="btn-modal-secondary">Jogar esta novamente</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Confirmar Próxima Partida (< 100%) -->
+  <dialog id="dialog-confirm-next" class="app-dialog" closedby="any" aria-labelledby="dialog-confirm-next-title">
+    <div class="dialog-header">
+      <h2 id="dialog-confirm-next-title" class="dialog-title">Avançar para a próxima?</h2>
+      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar confirmação">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-next-message" class="dialog-text"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn-modal-secondary" data-dialog-close autofocus>Ficar nesta</button>
+        <button type="button" id="btn-confirm-next-ok" class="btn-modal-neutral">Ir para próxima</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Ajustes, Estatísticas e Regras -->
+  <dialog id="dialog-settings" class="app-dialog" closedby="any" aria-labelledby="dialog-settings-title">
+    <div class="dialog-header">
+      <h2 id="dialog-settings-title" class="dialog-title">Ajustes e Regras</h2>
+      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar ajustes" autofocus>
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="dialog-body settings-body">
+      <section class="settings-section" aria-labelledby="settings-theme-heading">
+        <h3 id="settings-theme-heading" class="modal-section-title">Aparência</h3>
+        <div class="theme-picker" role="radiogroup" aria-labelledby="settings-theme-heading">
+          <button type="button" class="theme-chip" data-theme-option="electric" role="radio" aria-checked="true">
+            <span class="theme-swatch theme-swatch-electric" aria-hidden="true"></span>
+            <span>Lima Elétrico</span>
+          </button>
+          <button type="button" class="theme-chip" data-theme-option="olive-dark" role="radio" aria-checked="false">
+            <span class="theme-swatch theme-swatch-olive" aria-hidden="true"></span>
+            <span>Elétrico Noturno</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-prefs-heading">
+        <h3 id="settings-prefs-heading" class="modal-section-title">Preferências</h3>
+        <label class="toggle-row" for="toggle-sound">
+          <span class="toggle-text">
+            <span class="toggle-title">Efeitos sonoros</span>
+            <span class="toggle-desc">Sons táteis para acertos, bônus e dicas</span>
+          </span>
+          <input type="checkbox" id="toggle-sound" class="switch-input">
+        </label>
+
+        <label class="toggle-row" for="toggle-haptics">
+          <span class="toggle-text">
+            <span class="toggle-title">Vibração tátil</span>
+            <span class="toggle-desc">Resposta leve ao tocar e enviar palavras</span>
+          </span>
+          <input type="checkbox" id="toggle-haptics" class="switch-input">
+        </label>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-stats-heading">
+        <h3 id="settings-stats-heading" class="modal-section-title">Suas Estatísticas</h3>
+        <div class="stats-grid-4">
+          <div class="stat-box">
+            <span class="stat-box-label">Partidas</span>
+            <strong id="settings-stat-matches" class="stat-box-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">Palavras</span>
+            <strong id="settings-stat-words" class="stat-box-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">Bônus</span>
+            <strong id="settings-stat-bonus" class="stat-box-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">Recorde</span>
+            <strong id="settings-stat-best" class="stat-box-value">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settings-rules-heading">
+        <h3 id="settings-rules-heading" class="modal-section-title">Como Jogar</h3>
+        <ul class="rules-list">
+          <li>Forme palavras válidas em português usando as letras da bandeja.</li>
+          <li><strong>Ç é uma letra própria</strong> (diferente de C). Acentos nas vogais são preenchidos automaticamente.</li>
+          <li>Palavras extras válidas já aparecem no quadro em <strong>dourado (✦)</strong>, contam como bônus e dão <strong>+1 dica</strong> a cada 2 descobertas.</li>
+          <li>Ao atingir <strong>60%</strong> do quadro, você pode seguir para a próxima partida quando quiser, ou continuar até completar 100%.</li>
+        </ul>
+      </section>
+    </div>
+  </dialog>
+</body>
+</html>
