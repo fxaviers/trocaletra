@@ -11,7 +11,7 @@
   }
 
   const THEME_COLORS = {
-    electric: '#374700',
+    electric: '#99C600',
     'olive-dark': '#141A00',
   };
 
@@ -20,30 +20,24 @@
     themeMeta: document.querySelector('meta[name="theme-color"]'),
     btnChallengeBadge: document.getElementById('btn-challenge-badge'),
     challengeBadgeText: document.getElementById('challenge-badge-text'),
+    progressBarWrap: document.getElementById('progress-bar-wrap'),
+    progressFill: document.getElementById('progress-fill'),
+    star60: document.getElementById('star-60'),
+    star80: document.getElementById('star-80'),
+    star100: document.getElementById('star-100'),
+    hudTimer: document.getElementById('hud-timer'),
     btnNextMatch: document.getElementById('btn-next-match'),
-    btnInstall: document.getElementById('btn-install'),
     btnPause: document.getElementById('btn-pause'),
-    btnSettings: document.getElementById('btn-settings'),
-
-    statTimer: document.getElementById('stat-timer'),
-    statWords: document.getElementById('stat-words'),
-    statScore: document.getElementById('stat-score'),
-    btnBonus: document.getElementById('btn-bonus'),
-    statBonus: document.getElementById('stat-bonus'),
 
     wordGridScroller: document.getElementById('word-grid-scroller'),
     wordGrid: document.getElementById('word-grid'),
     pausedVeil: document.getElementById('paused-veil'),
     toastBanner: document.getElementById('toast-banner'),
 
-    btnClear: document.getElementById('btn-clear'),
-    composerDisplay: document.getElementById('composer-display'),
-    composerPlaceholder: document.getElementById('composer-placeholder'),
-    composerLetters: document.getElementById('composer-letters'),
-    btnBackspace: document.getElementById('btn-backspace'),
+    composerSlots: document.getElementById('composer-slots'),
     letterTray: document.getElementById('letter-tray'),
-
     btnShuffle: document.getElementById('btn-shuffle'),
+    btnBackspace: document.getElementById('btn-backspace'),
     btnHint: document.getElementById('btn-hint'),
     hintCountBadge: document.getElementById('hint-count-badge'),
     btnSubmit: document.getElementById('btn-submit'),
@@ -65,10 +59,13 @@
     pauseStatWords: document.getElementById('pause-stat-words'),
     pauseStatTime: document.getElementById('pause-stat-time'),
     pauseStatScore: document.getElementById('pause-stat-score'),
+    pauseBonusPill: document.getElementById('pause-bonus-pill'),
     btnResume: document.getElementById('btn-resume'),
-    btnPauseRestart: document.getElementById('btn-pause-restart'),
+    btnPauseBonus: document.getElementById('btn-pause-bonus'),
     btnPauseSkip: document.getElementById('btn-pause-skip'),
+    btnPauseRestart: document.getElementById('btn-pause-restart'),
     btnPauseSettings: document.getElementById('btn-pause-settings'),
+    btnInstall: document.getElementById('btn-install'),
 
     dialogSummary: document.getElementById('dialog-summary'),
     summaryTag: document.getElementById('summary-tag'),
@@ -104,9 +101,10 @@
     match: null,
     selectedIndices: [],
     isPaused: false,
-    returnToPauseAfterSettings: false,
+    returnToPauseAfterSubmodal: false,
     matchCounted: false,
     cursorAdvancedOnComplete: false,
+    gridMetrics: null,
     timerInterval: null,
     lastTickAt: Date.now(),
     lastSavedAt: 0,
@@ -119,7 +117,7 @@
     const safe = Math.max(0, Math.ceil(totalSeconds || 0));
     const mins = Math.floor(safe / 60);
     const secs = safe % 60;
-    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    return mins + ':' + String(secs).padStart(2, '0');
   }
 
   function vibrate(pattern) {
@@ -149,14 +147,13 @@
   }
 
   function triggerComposerShake() {
-    if (!dom.composerDisplay) return;
-    dom.composerDisplay.classList.remove('is-shake');
-    // Force reflow to restart animation reliably
-    void dom.composerDisplay.offsetWidth;
-    dom.composerDisplay.classList.add('is-shake');
+    if (!dom.composerSlots) return;
+    dom.composerSlots.classList.remove('is-shake');
+    void dom.composerSlots.offsetWidth;
+    dom.composerSlots.classList.add('is-shake');
     clearTimeout(appState.shakeTimer);
     appState.shakeTimer = setTimeout(function () {
-      dom.composerDisplay.classList.remove('is-shake');
+      dom.composerSlots.classList.remove('is-shake');
     }, 300);
   }
 
@@ -186,6 +183,15 @@
       event.clientY < rect.top ||
       event.clientY > rect.bottom
     );
+  }
+
+  function handleSubmodalClosed() {
+    if (appState.returnToPauseAfterSubmodal) {
+      appState.returnToPauseAfterSubmodal = false;
+      if (appState.isPaused && appState.match && appState.match.status === 'playing') {
+        openPauseModal();
+      }
+    }
   }
 
   function setupAllDialogs() {
@@ -223,19 +229,13 @@
     }
 
     dom.dialogPause.addEventListener('close', function () {
-      if (appState.isPaused && !appState.returnToPauseAfterSettings) {
+      if (appState.isPaused && !appState.returnToPauseAfterSubmodal) {
         resumeGame();
       }
     });
 
-    dom.dialogSettings.addEventListener('close', function () {
-      if (appState.returnToPauseAfterSettings) {
-        appState.returnToPauseAfterSettings = false;
-        if (appState.isPaused && appState.match && appState.match.status === 'playing') {
-          openPauseModal();
-        }
-      }
-    });
+    dom.dialogSettings.addEventListener('close', handleSubmodalClosed);
+    dom.dialogBonus.addEventListener('close', handleSubmodalClosed);
   }
 
   function applyTheme(themeName) {
@@ -271,125 +271,209 @@
     appState.lastSavedAt = Date.now();
   }
 
+  function getCompactChallengeLabel(challenge) {
+    if (!challenge) return '';
+    if (challenge.type === 'anchor') {
+      return '⚡ ' + (Engine.normalizeKey(challenge.anchorLetter || '') || 'A');
+    }
+    if (challenge.type === 'min4') return '⚡ 4+';
+    if (challenge.type === 'super8') return '⚡ 8';
+    return '';
+  }
+
   function renderHud() {
     const state = appState.match;
     if (!state) return;
 
-    const challengeMeta = Engine.getChallengeMeta(state.challenge);
-    if (challengeMeta) {
+    const challengeLabel = getCompactChallengeLabel(state.challenge);
+    if (challengeLabel) {
       dom.btnChallengeBadge.hidden = false;
-      dom.challengeBadgeText.textContent = challengeMeta.badge;
+      dom.challengeBadgeText.textContent = challengeLabel;
     } else {
       dom.btnChallengeBadge.hidden = true;
     }
 
-    // Botão Próxima → permanece oculto/desabilitado até atingir 60% e discreto quando visível
+    const totalMain = state.words.length || 1;
+    const pct = Math.min(100, Math.max(0, (state.foundWords.length / totalMain) * 100));
+    dom.progressFill.style.width = pct.toFixed(1) + '%';
+    dom.progressBarWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+    dom.star60.classList.toggle('is-lit', pct >= 60);
+    dom.star80.classList.toggle('is-lit', pct >= 80);
+    dom.star100.classList.toggle('is-lit', pct >= 100);
+
+    // Botão Próxima (→) permanece oculto até atingir 60% e discreto quando visível
     const allowAdvance = Boolean(state.canAdvance && state.status === 'playing');
     dom.btnNextMatch.hidden = !allowAdvance;
     dom.btnNextMatch.disabled = !allowAdvance;
 
-    dom.statTimer.textContent = formatTime(state.remainingSeconds);
-    dom.statTimer.classList.toggle('is-low-time', state.remainingSeconds > 0 && state.remainingSeconds < 60);
+    dom.hudTimer.textContent = formatTime(state.remainingSeconds);
+    dom.hudTimer.classList.toggle('is-low-time', state.remainingSeconds > 0 && state.remainingSeconds < 60);
 
-    dom.statWords.textContent = state.foundWords.length + '/' + state.words.length;
-    dom.statScore.textContent = String(state.score);
-    dom.statBonus.textContent = state.foundBonus.length + '/' + state.bonus.length;
     dom.hintCountBadge.textContent = String(state.hintsLeft);
     dom.btnHint.disabled = state.status !== 'playing' || state.hintsLeft <= 0;
+  }
+
+  function buildWordRow(item, justFoundKey) {
+    const row = document.createElement('div');
+    row.className = 'word-row';
+    row.dataset.key = item.key;
+
+    if (item.isBonus) {
+      row.classList.add('is-bonus');
+    }
+
+    if (item.found) {
+      row.classList.add('is-found');
+      row.setAttribute('aria-label', item.isBonus ? 'Bônus: ' + item.display : item.display);
+      if (justFoundKey && item.key === justFoundKey) {
+        row.classList.add('is-just-found');
+      }
+    } else {
+      row.setAttribute(
+        'aria-label',
+        (item.isBonus ? 'Palavra bônus de ' : 'Palavra de ') + item.length + ' letras'
+      );
+    }
+
+    const chars = Array.from(item.display);
+    for (let c = 0; c < chars.length; c += 1) {
+      const cell = document.createElement('span');
+      cell.className = 'word-cell';
+      if (item.found) {
+        cell.textContent = chars[c];
+      } else if (!item.isBonus && c < item.hintCount) {
+        cell.classList.add('is-hinted');
+        cell.textContent = chars[c];
+      }
+      row.appendChild(cell);
+    }
+
+    if (item.found && !item.isBonus && item.isFullLength) {
+      const medal = document.createElement('span');
+      medal.className = 'word-medal';
+      medal.setAttribute('aria-label', 'Palavra completa');
+      medal.textContent = '★';
+      row.appendChild(medal);
+    } else if (item.found && item.isBonus) {
+      const sparkle = document.createElement('span');
+      sparkle.className = 'word-bonus-sparkle';
+      sparkle.setAttribute('aria-hidden', 'true');
+      sparkle.textContent = '✦';
+      row.appendChild(sparkle);
+    }
+
+    return row;
+  }
+
+  function fitWordGrid() {
+    const metrics = appState.gridMetrics;
+    if (!metrics || !dom.wordGridScroller || !dom.wordGrid) return;
+
+    const availW = Math.max(240, (dom.wordGridScroller.clientWidth || 390) - 24);
+    const availH = Math.max(260, (dom.wordGridScroller.clientHeight || 500) - 36);
+    const maxRows = Math.max(1, metrics.maxRows);
+
+    let cellGap = 3;
+    let colGap = 0;
+    let maxByW = 44;
+
+    if (metrics.isSingleCol) {
+      const units = metrics.col1MaxLen + (metrics.col1HasBadge ? 0.9 : 0);
+      cellGap = 4;
+      colGap = 0;
+      maxByW = (availW - Math.max(0, metrics.col1MaxLen - 1) * cellGap) / Math.max(1, units);
+    } else {
+      const units1 = metrics.col1MaxLen + (metrics.col1HasBadge ? 0.9 : 0);
+      const units2 = metrics.col2MaxLen + (metrics.col2HasBadge ? 0.9 : 0);
+      colGap = availW < 360 ? 12 : 18;
+      cellGap = 3;
+      const gapsW =
+        (Math.max(0, metrics.col1MaxLen - 1) + Math.max(0, metrics.col2MaxLen - 1)) * cellGap +
+        colGap;
+      maxByW = (availW - gapsW) / Math.max(1, units1 + units2);
+    }
+
+    const rowGap = Math.max(8, Math.min(14, Math.round((availH / maxRows) * 0.22)));
+    const maxByH = ((availH - Math.max(0, maxRows - 1) * rowGap) / maxRows) / 1.08;
+
+    const cellW = Math.floor(Math.max(22, Math.min(44, maxByW, maxByH)));
+    const cellH = Math.round(cellW * 1.08);
+    const cellFont = Math.max(13, Math.round(cellW * 0.62));
+    const cellRadius = Math.max(5, Math.round(cellW * 0.22));
+
+    const style = dom.wordGrid.style;
+    style.setProperty('--grid-cell-w', cellW + 'px');
+    style.setProperty('--grid-cell-h', cellH + 'px');
+    style.setProperty('--grid-cell-font', cellFont + 'px');
+    style.setProperty('--grid-cell-radius', cellRadius + 'px');
+    style.setProperty('--grid-cell-gap', cellGap + 'px');
+    style.setProperty('--grid-row-gap', rowGap + 'px');
+    style.setProperty('--grid-col-gap', colGap + 'px');
   }
 
   function renderWordGrid(justFoundKey) {
     const state = appState.match;
     if (!state) return;
 
-    const groups = Engine.getGridGroups(state);
-    const fragment = document.createDocumentFragment();
+    const list =
+      typeof Engine.getFlatWordList === 'function'
+        ? Engine.getFlatWordList(state)
+        : [];
+
+    const isSingleCol = list.length <= 10;
+    dom.wordGrid.classList.toggle('is-single-col', isSingleCol);
+
+    const col1 = document.createElement('div');
+    col1.className = 'word-grid-col';
+    const col2 = document.createElement('div');
+    col2.className = 'word-grid-col';
+
+    let col1MaxLen = 0;
+    let col2MaxLen = 0;
+    let col1HasBadge = false;
+    let col2HasBadge = false;
+    let col1Count = 0;
+    let col2Count = 0;
+
+    const mid = isSingleCol ? list.length : Math.ceil(list.length / 2);
     let scrollTarget = null;
 
-    for (let i = 0; i < groups.length; i += 1) {
-      const group = groups[i];
-      const section = document.createElement('section');
-      section.className = 'grid-group';
-
-      const header = document.createElement('div');
-      header.className = 'grid-group-header';
-      const titleSpan = document.createElement('span');
-      titleSpan.textContent = group.length + ' letras';
-
-      const countsWrap = document.createElement('div');
-      countsWrap.className = 'grid-group-counts';
-      const mainCount = Number.isFinite(group.mainCount) ? group.mainCount : group.items.length;
-      const foundMainCount = Number.isFinite(group.foundMainCount) ? group.foundMainCount : 0;
-      if (mainCount > 0) {
-        const countSpan = document.createElement('span');
-        countSpan.className = 'grid-group-main-pill';
-        countSpan.textContent = foundMainCount + '/' + mainCount;
-        countsWrap.appendChild(countSpan);
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      const row = buildWordRow(item, justFoundKey);
+      if (justFoundKey && item.key === justFoundKey) {
+        scrollTarget = row;
       }
-      if (Number.isFinite(group.bonusCount) && group.bonusCount > 0) {
-        const bonusSpan = document.createElement('span');
-        bonusSpan.className = 'grid-group-bonus-pill';
-        bonusSpan.textContent = '✦ ' + (group.foundBonusCount || 0) + '/' + group.bonusCount;
-        countsWrap.appendChild(bonusSpan);
+      const hasBadge = Boolean(item.isBonus || item.isFullLength);
+      if (i < mid) {
+        col1.appendChild(row);
+        col1Count += 1;
+        if (item.length > col1MaxLen) col1MaxLen = item.length;
+        if (hasBadge) col1HasBadge = true;
+      } else {
+        col2.appendChild(row);
+        col2Count += 1;
+        if (item.length > col2MaxLen) col2MaxLen = item.length;
+        if (hasBadge) col2HasBadge = true;
       }
-
-      header.appendChild(titleSpan);
-      header.appendChild(countsWrap);
-      section.appendChild(header);
-
-      const wordsWrap = document.createElement('div');
-      wordsWrap.className = 'grid-group-words';
-
-      for (let j = 0; j < group.items.length; j += 1) {
-        const item = group.items[j];
-        const slot = document.createElement('div');
-        slot.className = 'word-slot';
-        slot.dataset.key = item.key;
-
-        if (item.isBonus) {
-          slot.classList.add('is-bonus-slot');
-          const tag = document.createElement('span');
-          tag.className = 'word-slot-bonus-tag';
-          tag.setAttribute('aria-hidden', 'true');
-          tag.textContent = '✦';
-          slot.appendChild(tag);
-        }
-
-        if (item.found) {
-          slot.classList.add('is-found');
-          slot.setAttribute('aria-label', item.isBonus ? 'Bônus: ' + item.display : item.display);
-          if (justFoundKey && item.key === justFoundKey) {
-            slot.classList.add('is-just-found');
-            scrollTarget = slot;
-          }
-        } else {
-          slot.setAttribute(
-            'aria-label',
-            (item.isBonus ? 'Palavra bônus de ' : 'Palavra de ') + item.length + ' letras'
-          );
-        }
-
-        const chars = Array.from(item.display);
-        for (let c = 0; c < chars.length; c += 1) {
-          const cell = document.createElement('span');
-          cell.className = 'word-cell';
-          if (item.found) {
-            cell.textContent = chars[c];
-          } else if (!item.isBonus && c < item.hintCount) {
-            cell.classList.add('is-hinted');
-            cell.textContent = chars[c];
-          }
-          slot.appendChild(cell);
-        }
-
-        wordsWrap.appendChild(slot);
-      }
-
-      section.appendChild(wordsWrap);
-      fragment.appendChild(section);
     }
 
-    dom.wordGrid.replaceChildren(fragment);
+    appState.gridMetrics = {
+      isSingleCol: isSingleCol,
+      col1MaxLen: Math.max(1, col1MaxLen),
+      col2MaxLen: Math.max(1, col2MaxLen),
+      col1HasBadge: col1HasBadge,
+      col2HasBadge: col2HasBadge,
+      maxRows: Math.max(1, col1Count, col2Count),
+    };
+
+    if (isSingleCol) {
+      dom.wordGrid.replaceChildren(col1);
+    } else {
+      dom.wordGrid.replaceChildren(col1, col2);
+    }
+
+    fitWordGrid();
 
     if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
       scrollTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -407,57 +491,42 @@
     const state = appState.match;
     if (!state) return;
 
+    const trayLen = (state.tray && state.tray.length) || 6;
     const selected = appState.selectedIndices;
     const hasSelection = selected.length > 0;
     const anchorLetter = getAnchorLetter(state);
 
-    dom.btnClear.disabled = !hasSelection || state.status !== 'playing';
     dom.btnBackspace.disabled = !hasSelection || state.status !== 'playing';
     dom.btnSubmit.disabled = !hasSelection || state.status !== 'playing';
 
-    if (!hasSelection) {
-      dom.composerPlaceholder.hidden = false;
-      const challengeMeta = Engine.getChallengeMeta(state.challenge);
-      if (challengeMeta && challengeMeta.type === 'anchor' && challengeMeta.anchorLetter) {
-        dom.composerPlaceholder.textContent = 'Inclua a letra ' + challengeMeta.anchorLetter;
-      } else if (challengeMeta && challengeMeta.type === 'min4') {
-        dom.composerPlaceholder.textContent = 'Forme palavras com 4+ letras';
-      } else {
-        dom.composerPlaceholder.textContent = 'Toque nas letras para formar';
-      }
-      dom.composerLetters.replaceChildren();
-      return;
-    }
-
-    dom.composerPlaceholder.hidden = true;
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < selected.length; i += 1) {
-      const idx = selected[i];
-      const ch = state.tray[idx] || '';
-      const tile = document.createElement('button');
-      tile.type = 'button';
-      tile.className = 'composer-tile';
-      if (anchorLetter && Engine.normalizeKey(ch) === anchorLetter) {
-        tile.classList.add('is-anchor');
+    for (let i = 0; i < trayLen; i += 1) {
+      if (i < selected.length) {
+        const idx = selected[i];
+        const ch = state.tray[idx] || '';
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'composer-tile';
+        if (anchorLetter && Engine.normalizeKey(ch) === anchorLetter) {
+          tile.classList.add('is-anchor');
+        }
+        tile.textContent = ch;
+        tile.setAttribute('aria-label', 'Remover letra ' + ch);
+        tile.addEventListener('click', (function (pos) {
+          return function () {
+            removeComposerAt(pos);
+          };
+        })(i));
+        frag.appendChild(tile);
+      } else {
+        const emptySlot = document.createElement('div');
+        emptySlot.className = 'composer-slot';
+        emptySlot.setAttribute('aria-hidden', 'true');
+        frag.appendChild(emptySlot);
       }
-      tile.textContent = ch;
-      tile.setAttribute('aria-label', 'Remover letra ' + ch);
-      tile.addEventListener('click', (function (pos) {
-        return function () {
-          removeComposerAt(pos);
-        };
-      })(i));
-      frag.appendChild(tile);
     }
-    dom.composerLetters.replaceChildren(frag);
-  }
 
-  function splitTrayRows(trayLength) {
-    if (trayLength <= 6) return [trayLength];
-    if (trayLength === 7) return [4, 3];
-    if (trayLength === 8) return [4, 4];
-    const half = Math.ceil(trayLength / 2);
-    return [half, trayLength - half];
+    dom.composerSlots.replaceChildren(frag);
   }
 
   function renderTray() {
@@ -467,53 +536,40 @@
     const tray = state.tray || [];
     const anchorLetter = getAnchorLetter(state);
     const usedSet = new Set(appState.selectedIndices);
-    const rowSizes = splitTrayRows(tray.length);
-
     const frag = document.createDocumentFragment();
-    let offset = 0;
 
-    for (let r = 0; r < rowSizes.length; r += 1) {
-      const count = rowSizes[r];
-      const rowEl = document.createElement('div');
-      rowEl.className = 'tray-row';
+    for (let i = 0; i < tray.length; i += 1) {
+      const letter = tray[i];
+      const isUsed = usedSet.has(i);
+      const isAnchor = Boolean(anchorLetter && Engine.normalizeKey(letter) === anchorLetter);
 
-      for (let k = 0; k < count && offset < tray.length; k += 1) {
-        const idx = offset;
-        offset += 1;
-        const letter = tray[idx];
-        const isUsed = usedSet.has(idx);
-        const isAnchor = Boolean(anchorLetter && Engine.normalizeKey(letter) === anchorLetter);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tray-tile';
+      if (isUsed) btn.classList.add('is-used');
+      if (isAnchor) btn.classList.add('is-anchor');
+      btn.dataset.index = String(i);
+      btn.disabled = state.status !== 'playing';
+      btn.setAttribute(
+        'aria-label',
+        (isUsed ? 'Desmarcar letra ' : 'Letra ') + letter + (isAnchor ? ' (âncora)' : '')
+      );
+      btn.textContent = letter;
 
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'tray-tile';
-        if (isUsed) btn.classList.add('is-used');
-        if (isAnchor) btn.classList.add('is-anchor');
-        btn.dataset.index = String(idx);
-        btn.disabled = state.status !== 'playing';
-        btn.setAttribute(
-          'aria-label',
-          (isUsed ? 'Desmarcar letra ' : 'Letra ') + letter + (isAnchor ? ' (âncora)' : '')
-        );
-        btn.textContent = letter;
-
-        if (isAnchor) {
-          const dot = document.createElement('span');
-          dot.className = 'tray-tile-anchor-dot';
-          dot.setAttribute('aria-hidden', 'true');
-          btn.appendChild(dot);
-        }
-
-        btn.addEventListener('click', (function (tileIndex) {
-          return function () {
-            handleTrayTileTap(tileIndex);
-          };
-        })(idx));
-
-        rowEl.appendChild(btn);
+      if (isAnchor) {
+        const dot = document.createElement('span');
+        dot.className = 'tray-tile-anchor-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        btn.appendChild(dot);
       }
 
-      frag.appendChild(rowEl);
+      btn.addEventListener('click', (function (tileIndex) {
+        return function () {
+          handleTrayTileTap(tileIndex);
+        };
+      })(i));
+
+      frag.appendChild(btn);
     }
 
     dom.letterTray.replaceChildren(frag);
@@ -594,7 +650,10 @@
     renderWordGrid(null);
     persistActiveMatch();
 
-    const escapeFn = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape : function (v) { return v; };
+    const escapeFn =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape
+        : function (v) { return v; };
     const hintedSlot = dom.wordGrid.querySelector('[data-key="' + escapeFn(res.key) + '"]');
     if (hintedSlot && typeof hintedSlot.scrollIntoView === 'function') {
       hintedSlot.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -733,7 +792,7 @@
     openDialog(dom.dialogChallenge);
   }
 
-  function openBonusModal() {
+  function openBonusModal(fromPause) {
     const state = appState.match;
     if (!state) return;
 
@@ -775,6 +834,10 @@
     }
     dom.bonusLexiconList.replaceChildren(lexFrag);
 
+    if (fromPause) {
+      appState.returnToPauseAfterSubmodal = true;
+      closeDialog(dom.dialogPause);
+    }
     openDialog(dom.dialogBonus);
   }
 
@@ -785,6 +848,7 @@
     dom.pauseStatWords.textContent = state.foundWords.length + '/' + state.words.length;
     dom.pauseStatTime.textContent = formatTime(state.remainingSeconds);
     dom.pauseStatScore.textContent = String(state.score);
+    dom.pauseBonusPill.textContent = '✦ ' + state.foundBonus.length + '/' + state.bonus.length;
     openDialog(dom.dialogPause);
   }
 
@@ -815,7 +879,7 @@
     syncSettingsUI();
 
     if (fromPause) {
-      appState.returnToPauseAfterSettings = true;
+      appState.returnToPauseAfterSubmodal = true;
       closeDialog(dom.dialogPause);
     }
     openDialog(dom.dialogSettings);
@@ -1058,13 +1122,11 @@
   }
 
   function setupEventListeners() {
-    dom.btnClear.addEventListener('click', handleClear);
     dom.btnBackspace.addEventListener('click', handleBackspace);
     dom.btnShuffle.addEventListener('click', handleShuffle);
     dom.btnHint.addEventListener('click', handleHint);
     dom.btnSubmit.addEventListener('click', handleSubmit);
 
-    dom.btnBonus.addEventListener('click', openBonusModal);
     dom.btnChallengeBadge.addEventListener('click', function () {
       openChallengeIntro(false);
     });
@@ -1084,20 +1146,19 @@
     dom.btnResume.addEventListener('click', function () {
       closeDialog(dom.dialogPause);
     });
-    dom.btnPauseRestart.addEventListener('click', function () {
-      closeDialog(dom.dialogPause);
-      replayCurrentMatch();
+    dom.btnPauseBonus.addEventListener('click', function () {
+      openBonusModal(true);
     });
     dom.btnPauseSkip.addEventListener('click', function () {
       closeDialog(dom.dialogPause);
       skipToAnotherMatch();
     });
+    dom.btnPauseRestart.addEventListener('click', function () {
+      closeDialog(dom.dialogPause);
+      replayCurrentMatch();
+    });
     dom.btnPauseSettings.addEventListener('click', function () {
       openSettingsModal(true);
-    });
-
-    dom.btnSettings.addEventListener('click', function () {
-      openSettingsModal(false);
     });
 
     dom.btnSummaryNext.addEventListener('click', function () {
@@ -1164,6 +1225,13 @@
       dom.btnInstall.hidden = true;
       showToast('Trocaletra instalado com sucesso!', 'success');
     });
+
+    if (typeof ResizeObserver === 'function' && dom.wordGridScroller) {
+      const observer = new ResizeObserver(fitWordGrid);
+      observer.observe(dom.wordGridScroller);
+    } else {
+      global.addEventListener('resize', fitWordGrid);
+    }
   }
 
   function registerServiceWorker() {
@@ -1199,7 +1267,7 @@
         Storage.clearActiveMatch();
       }
 
-      startMatchForLevel(level, savedToRestore);
+      startMatchForLevel(level, savedToRestore, false);
     }
 
     startTimerLoop();

@@ -2,10 +2,11 @@
 /**
  * Deterministic pt-BR level generator for Trocaletra.
  *
- * Fetches verified pt-BR lexicons, filters and tiers words while strictly
- * treating Ç as a distinct letter from C, builds 200 curated levels (160 normal
- * + 40 rotating challenges), audits all constraints, and writes
- * trocaletra/js/levels-data.js.
+ * Fetches verified pt-BR lexicons, filters to clean natural headwords and
+ * everyday direct -s plurals while strictly treating Ç as distinct from C,
+ * builds 200 curated levels (160 normal + 40 rotating challenges) with concise
+ * word counts (7-20 normal / 12-22 super8, 2-5 bonus >=4 letters), audits all
+ * constraints, and writes trocaletra/js/levels-data.js.
  */
 
 import fs from 'node:fs/promises';
@@ -35,16 +36,17 @@ const ACCENT_MAP = {
   Ú: 'U', Ù: 'U', Û: 'U', Ü: 'U',
 };
 
-// Profanity, slurs, acronyms, and non-pt-BR clitic/subtitle artifacts.
+// Profanity, slurs, acronyms, foreign articles, and confusing short/archaic fragments.
 const BLOCKLIST = new Set([
+  // Profanity / slurs / offensive terms
   'arrombado', 'arrombada', 'arrombados', 'arrombadas',
   'babaca', 'babacas', 'bicha', 'bichas', 'boquete', 'boquetes',
-  'bosta', 'bostas', 'buceta', 'bucetas', 'cagado', 'cagada',
+  'bosta', 'bostas', 'buceta', 'bucetas', 'caca', 'cagado', 'cagada',
   'cagão', 'cagona', 'cagar', 'cago', 'caralho', 'caralhos',
   'corna', 'cornas', 'corno', 'cornos', 'crioulo', 'crioula',
   'cu', 'cus', 'cuzão', 'cuzona', 'foda', 'fodas', 'fode',
   'fodem', 'foder', 'fodeu', 'fodia', 'fodido', 'fodida',
-  'merda', 'merdas', 'otária', 'otário', 'peido', 'peidar',
+  'merda', 'merdas', 'nazi', 'otária', 'otário', 'peido', 'peidar',
   'piroca', 'pirocas', 'porra', 'porras', 'punheta', 'punhetas',
   'puta', 'putas', 'puto', 'putos', 'putaria',
   'retardado', 'retardada', 'sapatão', 'siririca', 'traveco',
@@ -52,11 +54,18 @@ const BLOCKLIST = new Set([
   // Foreign articles/clitics/acronyms/Roman numerals
   'las', 'los', 'del', 'van', 'von', 'san', 'etc', 'ois',
   'iii', 'vii', 'viii', 'xiii', 'xvii',
+  // Confusing short/archaic fragments & conjugated verb stems
+  'eia', 'ais', 'ias', 'ris', 'adi', 'pie', 'rés', 'pies',
+  'coa', 'coo', 'oro', 'roa', 'roo', 'per', 'pré', 'ido', 'sita',
+  'daí', 'dão', 'eis', 'tão', 'era', 'irá', 'ria',
+  'are', 'agi', 'lia', 'ate', 'saí', 'hum', 'hem', 'opa', 'oba',
+  'dum', 'num', 'pro', 'pra', 'for', 'lhe', 'uns', 'aos', 'nas',
+  'dos', 'das', 'nos', 'vos', 'vós', 'nós', 'sub', 'pós',
+  'vês', 'pôs', 'pus',
+  // Rare verb inflections present in lexico
+  'garoo', 'abati', 'absorvo', 'abalroa', 'orço', 'roço', 'lese',
+  'geio', 'anuí', 'ater',
 ]);
-
-// Repetitive verb conjugations to avoid in bonus words when non-lemma.
-const OBSCURE_VERB_RE =
-  /(?:aram|arão|arem|ares|aria|ariam|arias|asse|assem|asses|aste|astes|avam|avas|eram|erão|erem|eres|eria|eriam|erias|esse|essem|esses|este|estes|iram|irão|irem|ires|iria|iriam|irias|isse|issem|isses|iste|istes|amos|emos|imos|eis|ará|erá|irá|arás|erás|irás|arei|erei|irei|ara|era|ira|aras|eras|iras)$/;
 
 function normalizeKey(str) {
   const upper = String(str).trim().toLocaleUpperCase('pt-BR');
@@ -109,8 +118,8 @@ function sortWords(words) {
 }
 
 function computeTimeLimit(wordCount) {
-  const clamped = Math.max(14, Math.min(46, wordCount));
-  const raw = 300 + ((clamped - 14) / (46 - 14)) * 300;
+  const clamped = Math.max(7, Math.min(22, wordCount));
+  const raw = 300 + ((clamped - 7) / (22 - 7)) * 300;
   return Math.max(300, Math.min(600, Math.round(raw / 30) * 30));
 }
 
@@ -141,16 +150,24 @@ function buildVocabulary({ brText, icfText, lexText, freqText }) {
   const brSet = new Set();
   for (const line of brText.split(/\r?\n/)) {
     const w = line.trim();
-    if (w.length >= 3 && w.length <= 8 && VALID_WORD_RE.test(w) && HAS_VOWEL_RE.test(w)) {
-      if (!BLOCKLIST.has(w)) brSet.add(w);
+    if (
+      w.length >= 3 &&
+      w.length <= 8 &&
+      VALID_WORD_RE.test(w) &&
+      HAS_VOWEL_RE.test(w) &&
+      !BLOCKLIST.has(w)
+    ) {
+      brSet.add(w);
     }
   }
 
   const lexSet = new Set();
+  const lexAllSet = new Set();
   for (const line of lexText.split(/\r?\n/)) {
     const w = line.trim();
-    if (w.length >= 3 && w.length <= 8 && VALID_WORD_RE.test(w)) {
-      lexSet.add(w);
+    if (w.length >= 2 && w.length <= 8 && VALID_WORD_RE.test(w)) {
+      lexAllSet.add(w);
+      if (w.length >= 3) lexSet.add(w);
     }
   }
 
@@ -176,32 +193,68 @@ function buildVocabulary({ brText, icfText, lexText, freqText }) {
     }
   }
 
-  // Filter out truncated clitic infinitives (e.g. "ajudá" from "ajudá-lo", "fazê" from "fazê-lo").
+  // Filter out truncated clitic infinitives (e.g. "ajudá" from "ajudá-lo").
   const isTruncatedClitic = (w) =>
     (freqMap.get(w) || 0) < 20 &&
     ((w.endsWith('á') && brSet.has(w.slice(0, -1) + 'ar')) ||
       (w.endsWith('ê') && brSet.has(w.slice(0, -1) + 'er')) ||
       (w.endsWith('ô') && brSet.has(w.slice(0, -1) + 'or')));
 
-  // Deduplicate by normalizeKey globally, preferring highest everyday frequency then lexico/ICF.
+  // Filter conjugated verb forms inside lexico when rare (preferring infinitives/nouns/adjectives).
+  const isRareVerbConjugation = (w, f) => {
+    if (f >= 100) return false;
+    if (/(?:ar|er|ir|or)$/.test(w)) return false;
+    const stems = [];
+    if (w.endsWith('oo') || w.endsWith('oa')) {
+      stems.push(w.slice(0, -1) + 'ar');
+    }
+    if (/[oaeiuíú]$/.test(w)) {
+      const s = w.slice(0, -1);
+      stems.push(s + 'ar', s + 'er', s + 'ir');
+    }
+    if (/(?:es|em|am|ei|ou|eu|iu)$/.test(w)) {
+      const s = w.slice(0, -2);
+      stems.push(s + 'ar', s + 'er', s + 'ir');
+    }
+    return stems.some((st) => lexSet.has(st));
+  };
+
+  // Deduplicate by normalizeKey globally, preferring highest everyday frequency then lowest ICF.
   const byKey = new Map();
   const sortedBrWords = [...brSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   for (const w of sortedBrWords) {
-    if (!icfMap.has(w) && !lexSet.has(w)) continue;
     if (isTruncatedClitic(w)) continue;
+    const icf = icfMap.get(w);
+    if (icf === undefined) continue;
 
-    const f = freqMap.get(w) || 0;
-    const icf = icfMap.get(w) ?? 23.0;
     const inLex = lexSet.has(w);
-    const key = normalizeKey(w);
-    const isObscureVerb = !inLex && f === 0 && OBSCURE_VERB_RE.test(w);
+    const f = freqMap.get(w) || 0;
+    const singular = w.endsWith('s') ? w.slice(0, -1) : '';
+    const isDirectPlural =
+      !inLex &&
+      w.endsWith('s') &&
+      lexAllSet.has(singular) &&
+      !/(?:ar|er|ir|or)$/.test(singular) &&
+      f >= 600;
+
+    if (!inLex && !isDirectPlural) continue;
 
     const isEveryday =
-      key.length === 3
-        ? (inLex && f >= 150) || f >= 1500
-        : f >= 200 || (f >= 60 && icf <= 15.8) || (inLex && f >= 20 && icf <= 15.0);
+      w.length === 3
+        ? (inLex && f >= 1200) || (isDirectPlural && f >= 1200)
+        : (inLex && (f >= 400 || icf <= 13.5)) || isDirectPlural;
 
+    const isBonusEligible =
+      w.length >= 4 &&
+      inLex &&
+      !isEveryday &&
+      icf >= 13.0 &&
+      !isRareVerbConjugation(w, f);
+
+    if (!isEveryday && !isBonusEligible) continue;
+
+    const key = normalizeKey(w);
     const entry = {
       w,
       upper: w.toLocaleUpperCase('pt-BR'),
@@ -210,16 +263,15 @@ function buildVocabulary({ brText, icfText, lexText, freqText }) {
       f,
       icf,
       inLex,
-      isObscureVerb,
       isEveryday,
+      isBonusEligible,
     };
 
     const prev = byKey.get(key);
     if (
       !prev ||
       entry.f > prev.f ||
-      (entry.f === prev.f &&
-        (entry.inLex !== prev.inLex ? entry.inLex : entry.icf < prev.icf))
+      (entry.f === prev.f && entry.icf < prev.icf)
     ) {
       byKey.set(key, entry);
     }
@@ -260,31 +312,38 @@ function getAllSubwords(sortedChars, bySig) {
   return results;
 }
 
-function selectBonusWords(candidates, minCount, maxCount = 16) {
+function selectBonusWords(candidates, minCount, maxCount = 5) {
+  // Prefer cultured/literary words (4+ letters, inLex, sweet-spot ICF 13.5..19.5, avoid repetitive stems).
   const ranked = [...candidates]
-    .filter((e) => !e.isObscureVerb)
+    .filter((e) => e.isBonusEligible && e.len >= 4)
     .sort((a, b) => {
-      if (a.inLex !== b.inLex) return a.inLex ? -1 : 1;
-      if ((a.len >= 4) !== (b.len >= 4)) return a.len >= 4 ? -1 : 1;
+      const aSweet = a.icf >= 13.5 && a.icf <= 19.5 ? 0 : 1;
+      const bSweet = b.icf >= 13.5 && b.icf <= 19.5 ? 0 : 1;
+      if (aSweet !== bSweet) return aSweet - bSweet;
       if ((a.f > 0) !== (b.f > 0)) return a.f > 0 ? -1 : 1;
       if (a.icf !== b.icf) return a.icf - b.icf;
       return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     });
 
   const picked = [];
-  const nonLexStemCount = new Map();
+  const stemSet = new Set();
   for (const e of ranked) {
-    if (!e.inLex && e.f === 0) {
-      const stem = e.key.slice(0, Math.min(4, e.key.length));
-      const count = nonLexStemCount.get(stem) || 0;
-      if (count >= 1) continue;
-      nonLexStemCount.set(stem, count + 1);
-    }
+    const stem = e.key.slice(0, Math.min(4, e.key.length));
+    if (stemSet.has(stem) && ranked.length > minCount + 2) continue;
+    stemSet.add(stem);
     picked.push(e);
     if (picked.length >= maxCount) break;
   }
 
-  return picked.length >= minCount ? picked : null;
+  if (picked.length < minCount) {
+    for (const e of ranked) {
+      if (picked.includes(e)) continue;
+      picked.push(e);
+      if (picked.length >= minCount) break;
+    }
+  }
+
+  return picked.length >= minCount ? picked.slice(0, maxCount) : null;
 }
 
 function buildTrayLetters(sig, fullWordKeys, rng) {
@@ -297,22 +356,19 @@ function buildTrayLetters(sig, fullWordKeys, rng) {
       return candidate;
     }
   }
-  // Fallback deterministic rotation if every shuffle matched a full word.
   return [...chars.slice(1), chars[0]];
 }
 
 function generateLevels(vocab, rng) {
   const { byKey, bySig } = vocab;
 
-  // Gather candidate seed multisets for 6, 7, and 8 letters.
   const seedSigsByLen = { 6: new Set(), 7: new Set(), 8: new Set() };
   for (const e of byKey.values()) {
-    if ((e.len === 6 || e.len === 7 || e.len === 8) && e.isEveryday && e.inLex && e.f >= 300) {
+    if ((e.len === 6 || e.len === 7 || e.len === 8) && e.isEveryday && e.inLex && e.f >= 400) {
       seedSigsByLen[e.len].add(multisetSignature(e.key));
     }
   }
 
-  // Precompute subwords for all seed signatures deterministically.
   const subwordCache = new Map();
   for (const len of [6, 7, 8]) {
     const sortedSigs = [...seedSigsByLen[len]].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -321,17 +377,12 @@ function generateLevels(vocab, rng) {
     }
   }
 
-  // Helper to evaluate a candidate for a slot type.
   function tryBuildNormal(sig, len) {
     const sub = subwordCache.get(sig);
     const main = sub.filter((e) => e.isEveryday);
     if (!main.some((e) => e.len === len)) return null;
-    if (main.length < 14 || main.length > 44) return null;
-    const bonus = selectBonusWords(
-      sub.filter((e) => !e.isEveryday),
-      5,
-      16
-    );
+    if (main.length < 7 || main.length > 20) return null;
+    const bonus = selectBonusWords(sub, 2, 5);
     if (!bonus) return null;
     return { sig, len, main, bonus, challenge: null };
   }
@@ -340,11 +391,11 @@ function generateLevels(vocab, rng) {
     const sub = subwordCache.get(sig);
     const main = sub.filter((e) => e.isEveryday && e.len >= 4);
     if (!main.some((e) => e.len === 7)) return null;
-    if (main.length < 14 || main.length > 44) return null;
+    if (main.length < 7 || main.length > 20) return null;
     const bonus = selectBonusWords(
-      sub.filter((e) => !e.isEveryday && e.len >= 4),
-      5,
-      16
+      sub.filter((e) => e.len >= 4),
+      2,
+      5
     );
     if (!bonus) return null;
     return { sig, len: 7, main, bonus, challenge: { type: 'min4' } };
@@ -354,12 +405,8 @@ function generateLevels(vocab, rng) {
     const sub = subwordCache.get(sig);
     const main = sub.filter((e) => e.isEveryday);
     if (!main.some((e) => e.len === 8)) return null;
-    if (main.length < 22 || main.length > 50) return null;
-    const bonus = selectBonusWords(
-      sub.filter((e) => !e.isEveryday),
-      6,
-      18
-    );
+    if (main.length < 12 || main.length > 22) return null;
+    const bonus = selectBonusWords(sub, 3, 5);
     if (!bonus) return null;
     return { sig, len: 8, main, bonus, challenge: { type: 'super8' } };
   }
@@ -367,12 +414,10 @@ function generateLevels(vocab, rng) {
   function tryBuildAnchor(sig, len, preferredLetters) {
     const sub = subwordCache.get(sig);
     const uniqChars = [...new Set(sig)];
-    // Order candidate anchor letters deterministically, preferring underrepresented ones.
     uniqChars.sort((a, b) => {
       const aCount = preferredLetters.get(a) || 0;
       const bCount = preferredLetters.get(b) || 0;
       if (aCount !== bCount) return aCount - bCount;
-      // Prefer consonants and Ç as interesting anchors over A/E/O when tied.
       const aCons = 'AEIOU'.includes(a) ? 1 : 0;
       const bCons = 'AEIOU'.includes(b) ? 1 : 0;
       if (aCons !== bCons) return aCons - bCons;
@@ -382,11 +427,11 @@ function generateLevels(vocab, rng) {
     for (const ch of uniqChars) {
       const main = sub.filter((e) => e.isEveryday && e.key.includes(ch));
       if (!main.some((e) => e.len === len)) continue;
-      if (main.length < 14 || main.length > 44) continue;
+      if (main.length < 7 || main.length > 20) continue;
       const bonus = selectBonusWords(
-        sub.filter((e) => !e.isEveryday && e.key.includes(ch)),
-        5,
-        16
+        sub.filter((e) => e.key.includes(ch)),
+        2,
+        5
       );
       if (!bonus) continue;
       return { sig, len, main, bonus, challenge: { type: 'anchor', anchorLetter: ch } };
@@ -394,7 +439,6 @@ function generateLevels(vocab, rng) {
     return null;
   }
 
-  // Shuffle seed lists deterministically.
   const sigs6 = shuffleInPlace(
     [...seedSigsByLen[6]].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     rng
@@ -413,7 +457,6 @@ function generateLevels(vocab, rng) {
 
   // 1. Build 40 challenge levels (indices 4, 9, 14, ..., 199) rotating anchor, min4, super8.
   const challenges = [];
-  let idx6 = 0;
   let idx7 = 0;
   let idx8 = 0;
 
@@ -422,7 +465,6 @@ function generateLevels(vocab, rng) {
     let built = null;
 
     if (kind === 0) {
-      // anchor: alternate 6-letter and 7-letter
       const targetLen = c % 2 === 0 ? 6 : 7;
       const pool = targetLen === 6 ? sigs6 : sigs7;
       for (const sig of pool) {
@@ -437,7 +479,6 @@ function generateLevels(vocab, rng) {
         }
       }
     } else if (kind === 1) {
-      // min4 (7 letters)
       while (idx7 < sigs7.length) {
         const sig = sigs7[idx7++];
         if (usedSigs.has(sig)) continue;
@@ -445,7 +486,6 @@ function generateLevels(vocab, rng) {
         if (built) break;
       }
     } else {
-      // super8 (8 letters)
       while (idx8 < sigs8.length) {
         const sig = sigs8[idx8++];
         if (usedSigs.has(sig)) continue;
@@ -508,10 +548,8 @@ function generateLevels(vocab, rng) {
     throw new Error(`Insufficient normal levels: 6=${normal6.length}, 7=${normal7.length}`);
   }
 
-  // Mix 6-letter and 7-letter normal levels evenly across all 160 normal slots (no linear escalation).
   const normals = shuffleInPlace([...normal6, ...normal7], rng);
 
-  // Assemble final 200 levels with challenges at indices 4, 9, 14, ..., 199.
   const levels = [];
   let normalPtr = 0;
   let challengePtr = 0;
@@ -589,17 +627,20 @@ function auditLevels(levels) {
     }
 
     const type = lvl.challenge?.type || 'normal';
-    const minWords = type === 'super8' ? 22 : 14;
-    const maxWords = type === 'super8' ? 50 : 44;
-    const minBonus = type === 'super8' ? 6 : 5;
+    const minWords = type === 'super8' ? 12 : 7;
+    const maxWords = type === 'super8' ? 22 : 20;
+    const minBonus = type === 'super8' ? 3 : 2;
+    const maxBonus = 5;
 
     if (lvl.words.length < minWords || lvl.words.length > maxWords) {
       violations.push(
         `Level ${lvl.id} (${type}) words.length=${lvl.words.length} outside ${minWords}..${maxWords}`
       );
     }
-    if (lvl.bonus.length < minBonus) {
-      violations.push(`Level ${lvl.id} (${type}) bonus.length=${lvl.bonus.length} < ${minBonus}`);
+    if (lvl.bonus.length < minBonus || lvl.bonus.length > maxBonus) {
+      violations.push(
+        `Level ${lvl.id} (${type}) bonus.length=${lvl.bonus.length} outside ${minBonus}..${maxBonus}`
+      );
     }
 
     if (lvl.timeLimit < 300 || lvl.timeLimit > 600 || lvl.timeLimit % 30 !== 0) {
@@ -638,8 +679,13 @@ function auditLevels(levels) {
         }
         seenKeys.add(key);
 
+        if (listName === 'bonus' && word.length < 4) {
+          violations.push(`Level ${lvl.id} bonus word '${word}' has length < 4`);
+        }
         if (!canFormWord(key, lvl.letters)) {
-          violations.push(`Level ${lvl.id} (${listName}) '${word}' cannot be formed from ${lvl.letters.join('')}`);
+          violations.push(
+            `Level ${lvl.id} (${listName}) '${word}' cannot be formed from ${lvl.letters.join('')}`
+          );
         }
         if (type === 'min4' && word.length < 4) {
           violations.push(`Level ${lvl.id} (min4, ${listName}) '${word}' has length < 4`);
@@ -653,7 +699,6 @@ function auditLevels(levels) {
     }
   }
 
-  // Check absence of linear difficulty escalation across halves.
   const firstHalf = levels.slice(0, 100);
   const secondHalf = levels.slice(100);
   const avg = (arr) => arr.reduce((s, n) => s + n, 0) / arr.length;
@@ -672,8 +717,10 @@ function auditLevels(levels) {
     cedillaCount,
     minWords: Math.min(...levels.map((l) => l.words.length)),
     maxWords: Math.max(...levels.map((l) => l.words.length)),
+    avgWords: Number(avg(levels.map((l) => l.words.length)).toFixed(2)),
     minBonus: Math.min(...levels.map((l) => l.bonus.length)),
     maxBonus: Math.max(...levels.map((l) => l.bonus.length)),
+    avgBonus: Number(avg(levels.map((l) => l.bonus.length)).toFixed(2)),
     minTimeLimit: Math.min(...levels.map((l) => l.timeLimit)),
     maxTimeLimit: Math.max(...levels.map((l) => l.timeLimit)),
     firstHalfNormal6,
@@ -702,7 +749,7 @@ async function main() {
   const vocab = buildVocabulary(sources);
   console.log(`Clean vocabulary: ${vocab.byKey.size} normalized pt-BR keys`);
 
-  const rng = createRng(20261202);
+  const rng = createRng(20261204);
   const levels = generateLevels(vocab, rng);
   const audit = auditLevels(levels);
 
@@ -711,7 +758,17 @@ async function main() {
 
   if (audit.violations.length > 0) {
     console.error(`\nFAILED with ${audit.violations.length} violation(s).`);
+    console.error(audit.violations.slice(0, 20));
     process.exit(1);
+  }
+
+  console.log('\n=== SAMPLE 10 LEVELS ===');
+  const sampleIndices = [0, 1, 2, 4, 9, 14, 25, 60, 120, 199];
+  for (const idx of sampleIndices) {
+    const l = levels[idx];
+    console.log(
+      `#${l.id} [${l.letters.join('')}] t=${l.timeLimit}s ${JSON.stringify(l.challenge)} | words(${l.words.length}): ${l.words.join(', ')} | bonus(${l.bonus.length}): ${l.bonus.join(', ')}`
+    );
   }
 
   await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });

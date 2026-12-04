@@ -649,6 +649,37 @@
   }
 
   /**
+   * Returns a flat list of all match words (main and bonus) sorted by ascending length,
+   * main words before bonus words within the same length, then pt-BR alphabetical order.
+   * @param {object} state
+   * @returns {Array<{ key: string, display: string, length: number, found: boolean, hintCount: number, isBonus: boolean, isFullLength: boolean }>}
+   */
+  function getFlatWordList(state) {
+    if (!state || !state.mainMap) return [];
+    const fullLen = Array.isArray(state.letters) ? state.letters.length : 0;
+    const groups = getGridGroups(state);
+    const flat = [];
+
+    for (let i = 0; i < groups.length; i += 1) {
+      const items = groups[i].items;
+      for (let j = 0; j < items.length; j += 1) {
+        const item = items[j];
+        flat.push({
+          key: item.key,
+          display: item.display,
+          length: item.length,
+          found: item.found,
+          hintCount: item.hintCount,
+          isBonus: item.isBonus,
+          isFullLength: fullLen > 0 && item.length === fullLen,
+        });
+      }
+    }
+
+    return flat;
+  }
+
+  /**
    * Serializes the mutable match state into a JSON-safe snapshot.
    * @param {object} state
    */
@@ -708,6 +739,7 @@
     useHint: useHint,
     shuffleTray: shuffleTray,
     getGridGroups: getGridGroups,
+    getFlatWordList: getFlatWordList,
     serializeMatch: serializeMatch,
     tickTimer: tickTimer,
   };

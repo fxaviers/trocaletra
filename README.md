@@ -8,7 +8,8 @@ Aplicativo web progressivo (PWA) de **anagramas e formação de palavras em Port
 
 - **Partidas contínuas com desafios especiais**: forme palavras válidas a partir de 6, 7 ou 8 letras na bandeja, incluindo rodadas especiais (**Letra Âncora**, **Mínimo 4 Letras** e **Super Bandeja**).
 - **Português autêntico (Ç e acentos)**: **Ç** é tratado como letra própria (`Ç ≠ C`), enquanto os acentos das vogais são preenchidos automaticamente ao encontrar a palavra no quadro.
-- **Palavras Bônus e Léxico Pessoal**: palavras raras ou literárias válidas fora do quadro principal contam como **Palavras Bônus (✦)**, somam pontos extras, concedem **+1 dica** a cada 2 descobertas e ficam salvas no seu **Léxico Pessoal**.
+- **Visual limpo inspirado nos clássicos**: barra superior única com progresso em 3 estrelas (`60%`, `80%`, `100%`) e cronômetro, quadro aberto em 2 colunas sem caixas ou contadores, e bandeja inferior de 1 linha com espaços fundos para formar as palavras.
+- **Palavras Bônus na grade e Léxico Pessoal**: palavras raras ou literárias válidas aparecem diretamente na lista em dourado (`#FFBB00`), somam pontos extras, concedem **+1 dica** a cada 2 descobertas e ficam salvas no seu **Léxico Pessoal** (acessível pelo menu de pausa).
 - **Avanço tranquilo aos 60%**: ao descobrir pelo menos 60% das palavras do quadro, o botão discreto **Próxima →** é liberado sem pressa — você decide se deseja continuar completando até 100% ou seguir para a próxima partida.
 - **Áudio procedural e resposta tátil**: efeitos sonoros gerados em tempo real via *Web Audio API* (sem arquivos MP3/WAV externos) e vibração tátil opcional.
 - **Pensado para celular Android**:
