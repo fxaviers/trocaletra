@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trocaletra-v5';
+const CACHE_NAME = 'trocaletra-v6';
 
 const FONT_ORIGINS = [
   'https://fonts.googleapis.com',

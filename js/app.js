@@ -175,16 +175,6 @@
     dialog.close();
   }
 
-  function isClickOutsideDialog(event, dialog) {
-    const rect = dialog.getBoundingClientRect();
-    return (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    );
-  }
-
   function handleSubmodalClosed() {
     if (appState.returnToPauseAfterSubmodal) {
       appState.returnToPauseAfterSubmodal = false;
@@ -196,25 +186,13 @@
 
   function setupAllDialogs() {
     const dialogs = Array.from(document.querySelectorAll('dialog.app-dialog'));
-    const supportsClosedBy =
-      typeof HTMLDialogElement !== 'undefined' &&
-      'closedBy' in HTMLDialogElement.prototype;
 
     for (let i = 0; i < dialogs.length; i += 1) {
       const dialog = dialogs[i];
 
-      if (!supportsClosedBy) {
-        let downOutside = false;
-        dialog.addEventListener('pointerdown', function (event) {
-          downOutside = event.target === dialog && isClickOutsideDialog(event, dialog);
-        });
-        dialog.addEventListener('pointerup', function (event) {
-          if (downOutside && event.target === dialog && isClickOutsideDialog(event, dialog)) {
-            closeDialog(dialog);
-          }
-          downOutside = false;
-        });
-      }
+      dialog.addEventListener('cancel', function (event) {
+        event.preventDefault();
+      });
 
       const closeButtons = dialog.querySelectorAll('[data-dialog-close]');
       for (let j = 0; j < closeButtons.length; j += 1) {
@@ -336,12 +314,16 @@
     }
 
     const chars = Array.from(item.display);
+    const hasHintIndices = Array.isArray(item.hintIndices);
     for (let c = 0; c < chars.length; c += 1) {
       const cell = document.createElement('span');
       cell.className = 'word-cell';
       if (item.found) {
         cell.textContent = chars[c];
-      } else if (!item.isBonus && c < item.hintCount) {
+      } else if (
+        !item.isBonus &&
+        (hasHintIndices ? item.hintIndices.indexOf(c) !== -1 : c < item.hintCount)
+      ) {
         cell.classList.add('is-hinted');
         cell.textContent = chars[c];
       }
@@ -658,7 +640,11 @@
     if (hintedSlot && typeof hintedSlot.scrollIntoView === 'function') {
       hintedSlot.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-    showToast('Letra revelada no quadro', 'success');
+    const revealedCount = Array.isArray(res.newlyRevealed) ? res.newlyRevealed.length : 1;
+    showToast(
+      revealedCount > 1 ? 'Dica: 2 letras reveladas' : 'Dica: 1 letra revelada',
+      'success'
+    );
   }
 
   function recordMatchCompletionIfNeeded() {

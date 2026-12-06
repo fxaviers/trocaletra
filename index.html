@@ -156,17 +156,12 @@
   </div>
 
   <!-- Modal: Introdução do Desafio -->
-  <dialog id="dialog-challenge" class="app-dialog" closedby="any" aria-labelledby="dialog-challenge-title">
+  <dialog id="dialog-challenge" class="app-dialog" closedby="none" aria-labelledby="dialog-challenge-title">
     <div class="dialog-header">
       <div class="dialog-title-wrap">
         <span class="dialog-tag dialog-tag-challenge">Rodada Especial</span>
         <h2 id="dialog-challenge-title" class="dialog-title">Desafio</h2>
       </div>
-      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar aviso de desafio">
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
     </div>
     <div class="dialog-body">
       <div id="challenge-intro-highlight" class="challenge-intro-box" hidden></div>
@@ -179,17 +174,12 @@
   </dialog>
 
   <!-- Modal: Palavras Bônus e Léxico Pessoal -->
-  <dialog id="dialog-bonus" class="app-dialog" closedby="any" aria-labelledby="dialog-bonus-title">
+  <dialog id="dialog-bonus" class="app-dialog" closedby="none" aria-labelledby="dialog-bonus-title">
     <div class="dialog-header">
       <div class="dialog-title-wrap">
         <span class="dialog-tag dialog-tag-bonus">✦ Bônus</span>
         <h2 id="dialog-bonus-title" class="dialog-title">Palavras Bônus</h2>
       </div>
-      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar palavras bônus" autofocus>
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
     </div>
     <div class="dialog-body">
       <div class="bonus-summary-card">
@@ -216,18 +206,17 @@
         </div>
         <div id="bonus-lexicon-list" class="word-chip-list word-chip-list-scroll"></div>
       </section>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn-modal-primary" data-dialog-close autofocus>Voltar</button>
+      </div>
     </div>
   </dialog>
 
   <!-- Modal: Pausa / Menu -->
-  <dialog id="dialog-pause" class="app-dialog" closedby="any" aria-labelledby="dialog-pause-title">
+  <dialog id="dialog-pause" class="app-dialog" closedby="none" aria-labelledby="dialog-pause-title">
     <div class="dialog-header">
       <h2 id="dialog-pause-title" class="dialog-title">Jogo Pausado</h2>
-      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Retomar partida">
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
     </div>
     <div class="dialog-body">
       <p class="dialog-text">O quadro foi ocultado e o cronômetro está parado.</p>
@@ -260,17 +249,12 @@
   </dialog>
 
   <!-- Modal: Fim de Partida (Vitória ou Tempo Esgotado) -->
-  <dialog id="dialog-summary" class="app-dialog" closedby="any" aria-labelledby="dialog-summary-title">
+  <dialog id="dialog-summary" class="app-dialog" closedby="none" aria-labelledby="dialog-summary-title">
     <div class="dialog-header">
       <div class="dialog-title-wrap">
         <span id="summary-tag" class="dialog-tag">Fim da Partida</span>
         <h2 id="dialog-summary-title" class="dialog-title">Resumo da Partida</h2>
       </div>
-      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar resumo da partida">
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
     </div>
     <div class="dialog-body">
       <p id="summary-subtitle" class="dialog-text"></p>
@@ -311,14 +295,9 @@
   </dialog>
 
   <!-- Modal: Confirmar Próxima Partida (< 100%) -->
-  <dialog id="dialog-confirm-next" class="app-dialog" closedby="any" aria-labelledby="dialog-confirm-next-title">
+  <dialog id="dialog-confirm-next" class="app-dialog" closedby="none" aria-labelledby="dialog-confirm-next-title">
     <div class="dialog-header">
       <h2 id="dialog-confirm-next-title" class="dialog-title">Avançar para a próxima?</h2>
-      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar confirmação">
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
     </div>
     <div class="dialog-body">
       <p id="confirm-next-message" class="dialog-text"></p>
@@ -330,14 +309,9 @@
   </dialog>
 
   <!-- Modal: Ajustes, Estatísticas e Regras -->
-  <dialog id="dialog-settings" class="app-dialog" closedby="any" aria-labelledby="dialog-settings-title">
+  <dialog id="dialog-settings" class="app-dialog" closedby="none" aria-labelledby="dialog-settings-title">
     <div class="dialog-header">
       <h2 id="dialog-settings-title" class="dialog-title">Ajustes e Regras</h2>
-      <button type="button" class="dialog-close-btn" data-dialog-close aria-label="Fechar ajustes" autofocus>
-        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
     </div>
     <div class="dialog-body settings-body">
       <section class="settings-section" aria-labelledby="settings-theme-heading">
@@ -404,6 +378,10 @@
           <li>Ao atingir <strong>60%</strong> do quadro, você pode seguir para a próxima partida quando quiser, ou continuar até completar 100%.</li>
         </ul>
       </section>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn-modal-primary" data-dialog-close autofocus>Voltar</button>
+      </div>
     </div>
   </dialog>
 </body>

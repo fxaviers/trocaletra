@@ -40,6 +40,46 @@
     return Object.prototype.hasOwnProperty.call(obj, key);
   }
 
+  function normalizeHintEntry(rawValue, wordLength) {
+    if (Array.isArray(rawValue)) {
+      const seen = Object.create(null);
+      const clean = [];
+      for (let i = 0; i < rawValue.length; i += 1) {
+        const idx = rawValue[i];
+        if (Number.isInteger(idx) && idx >= 0 && idx < wordLength && !seen[idx]) {
+          seen[idx] = true;
+          clean.push(idx);
+        }
+      }
+      clean.sort(function (a, b) {
+        return a - b;
+      });
+      return clean;
+    }
+
+    const count = Number(rawValue);
+    if (Number.isFinite(count) && count > 0) {
+      const clamped = Math.min(wordLength, Math.floor(count));
+      const arr = [];
+      for (let i = 0; i < clamped; i += 1) {
+        arr.push(i);
+      }
+      return arr;
+    }
+
+    return [];
+  }
+
+  function shuffleArrayInPlace(arr) {
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
   /**
    * Normalizes a word or letter for matching:
    * trims, uppercases, maps accented vowels to plain ASCII vowels,
@@ -255,9 +295,9 @@
         for (let i = 0; i < hintKeys.length; i += 1) {
           const k = normalizeKey(hintKeys[i]);
           if (!k || !hasOwn(mainMap, k)) continue;
-          const count = Number(savedMatch.revealedHints[hintKeys[i]]);
-          if (Number.isFinite(count) && count > 0) {
-            revealedHints[k] = Math.min(k.length, Math.floor(count));
+          const indices = normalizeHintEntry(savedMatch.revealedHints[hintKeys[i]], k.length);
+          if (indices.length > 0) {
+            revealedHints[k] = indices;
           }
         }
       }
@@ -422,10 +462,11 @@
   }
 
   /**
-   * Reveals one letter of an unfound main-grid word using a hint.
-   * Prefers words with fewest revealed letters, then shortest length.
-   * Avoids revealing the last letter (len - 1 max) unless all unfound words
-   * already have at least len - 1 letters revealed.
+   * Reveals random letter positions of an unfound main-grid word using a hint.
+   * Words > 4 letters reveal 2 letters; 3-4 letter words reveal 1 letter.
+   * Prefers words with fewest revealed letters, then shortest length,
+   * avoids index 0 first, and avoids revealing the last unrevealed letter (len - 1 max)
+   * unless all unfound words already have len - 1 letters revealed.
    * @param {object} state
    */
   function useHint(state) {
@@ -449,13 +490,17 @@
     for (let i = 0; i < mainKeys.length; i += 1) {
       const key = mainKeys[i];
       if (foundSet[key]) continue;
-      const revealed = state.revealedHints[key] || 0;
-      if (revealed < key.length) {
+      const revealedIndices = normalizeHintEntry(
+        state.revealedHints && state.revealedHints[key],
+        key.length
+      );
+      if (revealedIndices.length < key.length) {
         candidates.push({
           key: key,
           display: state.mainMap[key],
           length: key.length,
-          revealed: revealed,
+          revealedIndices: revealedIndices,
+          revealedCount: revealedIndices.length,
           order: i,
         });
       }
@@ -466,26 +511,66 @@
     }
 
     const underCap = candidates.filter(function (item) {
-      return item.revealed < item.length - 1;
+      return item.revealedCount < item.length - 1;
     });
     const pool = underCap.length > 0 ? underCap : candidates;
 
     pool.sort(function (a, b) {
-      if (a.revealed !== b.revealed) return a.revealed - b.revealed;
+      if (a.revealedCount !== b.revealedCount) return a.revealedCount - b.revealedCount;
       if (a.length !== b.length) return a.length - b.length;
       return a.order - b.order;
     });
 
     const chosen = pool[0];
-    const nextHintCount = chosen.revealed + 1;
-    state.revealedHints[chosen.key] = nextHintCount;
+    const targetReveal = chosen.length > 4 ? 2 : 1;
+    const maxAllowed =
+      underCap.length > 0
+        ? Math.max(1, chosen.length - 1 - chosen.revealedCount)
+        : chosen.length - chosen.revealedCount;
+    const toReveal = Math.min(targetReveal, maxAllowed);
+
+    const revealedSet = Object.create(null);
+    for (let i = 0; i < chosen.revealedIndices.length; i += 1) {
+      revealedSet[chosen.revealedIndices[i]] = true;
+    }
+
+    const nonFirst = [];
+    let hasFirst = false;
+    for (let idx = 0; idx < chosen.length; idx += 1) {
+      if (revealedSet[idx]) continue;
+      if (idx === 0) {
+        hasFirst = true;
+      } else {
+        nonFirst.push(idx);
+      }
+    }
+
+    shuffleArrayInPlace(nonFirst);
+    const picked = nonFirst.slice(0, toReveal);
+    if (picked.length < toReveal && hasFirst) {
+      picked.push(0);
+    }
+    picked.sort(function (a, b) {
+      return a - b;
+    });
+
+    const updated = chosen.revealedIndices.concat(picked).sort(function (a, b) {
+      return a - b;
+    });
+
+    if (!state.revealedHints || typeof state.revealedHints !== 'object') {
+      state.revealedHints = {};
+    }
+    state.revealedHints[chosen.key] = updated;
     state.hintsLeft -= 1;
 
     return {
       ok: true,
       key: chosen.key,
       display: chosen.display,
-      hintCount: nextHintCount,
+      hintIndices: updated.slice(),
+      newlyRevealed: picked.slice(),
+      hintCount: updated.length,
       hintsLeft: state.hintsLeft,
     };
   }
@@ -593,12 +678,14 @@
       const found = Boolean(foundMainSet[key]);
       const bucket = ensureBucket(len);
       if (found) bucket.foundMainCount += 1;
+      const hintIndices = normalizeHintEntry(state.revealedHints && state.revealedHints[key], len);
       bucket.mainItems.push({
         key: key,
         display: display,
         length: len,
         found: found,
-        hintCount: (state.revealedHints && state.revealedHints[key]) || 0,
+        hintIndices: hintIndices,
+        hintCount: hintIndices.length,
         isBonus: false,
       });
     }
@@ -617,6 +704,7 @@
           display: display,
           length: len,
           found: found,
+          hintIndices: [],
           hintCount: 0,
           isBonus: true,
         });
@@ -669,6 +757,7 @@
           display: item.display,
           length: item.length,
           found: item.found,
+          hintIndices: item.hintIndices.slice(),
           hintCount: item.hintCount,
           isBonus: item.isBonus,
           isFullLength: fullLen > 0 && item.length === fullLen,
@@ -690,7 +779,10 @@
       const hintKeys = Object.keys(state.revealedHints);
       for (let i = 0; i < hintKeys.length; i += 1) {
         const k = hintKeys[i];
-        hintsCopy[k] = state.revealedHints[k];
+        const indices = normalizeHintEntry(state.revealedHints[k], k.length);
+        if (indices.length > 0) {
+          hintsCopy[k] = indices.slice();
+        }
       }
     }
     return {
